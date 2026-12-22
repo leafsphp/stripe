@@ -112,7 +112,7 @@ class Stripe implements BillingProvider
 
             if ($tier['price'] ?? null) {
                 $stripePlan = $this->provider->prices->create(array_merge($plan, [
-                    'unit_amount' => $tier['price'] * 100,
+                    'unit_amount' => static::minorUnits($tier['price']),
                 ]));
 
                 $tier['currency'] = $stripePlan->currency;
@@ -120,7 +120,7 @@ class Stripe implements BillingProvider
             } else {
                 if ($tier['price.daily'] ?? null) {
                     $stripePlan = $this->provider->prices->create(array_merge($plan, [
-                        'unit_amount' => $tier['price.daily'] * 100,
+                        'unit_amount' => static::minorUnits($tier['price.daily']),
                         'recurring' => ['interval' => 'day'],
                     ]));
 
@@ -132,7 +132,7 @@ class Stripe implements BillingProvider
 
                 if ($tier['price.weekly'] ?? null) {
                     $stripePlan = $this->provider->prices->create(array_merge($plan, [
-                        'unit_amount' => $tier['price.weekly'] * 100,
+                        'unit_amount' => static::minorUnits($tier['price.weekly']),
                         'recurring' => ['interval' => 'week'],
                     ]));
 
@@ -144,7 +144,7 @@ class Stripe implements BillingProvider
 
                 if ($tier['price.monthly'] ?? null) {
                     $stripePlan = $this->provider->prices->create(array_merge($plan, [
-                        'unit_amount' => $tier['price.monthly'] * 100,
+                        'unit_amount' => static::minorUnits($tier['price.monthly']),
                         'recurring' => ['interval' => 'month'],
                     ]));
 
@@ -156,7 +156,7 @@ class Stripe implements BillingProvider
 
                 if ($tier['price.yearly'] ?? null) {
                     $stripePlan = $this->provider->prices->create(array_merge($plan, [
-                        'unit_amount' => $tier['price.yearly'] * 100,
+                        'unit_amount' => static::minorUnits($tier['price.yearly']),
                         'recurring' => ['interval' => 'year'],
                     ]));
 
@@ -479,6 +479,15 @@ class Stripe implements BillingProvider
     }
 
     /**
+     * Turn a price into the smallest unit of its currency.
+     * 19.99 * 100 is 1998.9999... as a float, so the result is rounded.
+     */
+    protected static function minorUnits($price): int
+    {
+        return (int) round(((float) $price) * 100);
+    }
+
+    /**
      * @inheritDoc
      */
     public function webhook(): Event
@@ -490,7 +499,9 @@ class Stripe implements BillingProvider
                 $this->config['connection']['secrets.webhook'] ?? null
             );
         } catch (\Throwable $th) {
-            response()->exit($th, 400);
+            // the exception carries a stack trace with file paths, so the
+            // sender is told only that the signature did not check out
+            return response()->exit('Invalid signature', 400);
         }
 
         return new Event([
